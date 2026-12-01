@@ -416,7 +416,6 @@ function dessinerTravaux() {
      $ ('travauxListe').appendChild(d);
   });
 }
-
 // Recalcule tous les coûts selon les niveaux choisis (écrase les montants)
 function recalculerTravaux() {
   if (! $ ('sHab').value) { alert("Renseignez d'abord la surface habitable pour estimer les postes au m²."); }
@@ -676,4 +675,21 @@ $('btnPdf').onclick = () => $('inPdf').click();
 $('inPdf').onchange = ajouterPdf;
 $('btnImportAnnonce').onclick = importerPressePapiers;
  $ ('btnAnalyser').onclick = () => creerDepuisTexte( $ ('zoneColle').value);
-$('btnR
+$('btnRetourColle').onclick = () => montrer('vueListe');
+$('btnMenu').onclick = () => montrer('vueSauv');
+$('btnRetourSauv').onclick = () => montrer('vueListe');
+$('btnExport').onclick = exporter;
+$('inImport').onchange = importer;
+
+// ---------- Démarrage ----------
+ouvrirDB().then(async () => {
+  await afficherListe();
+  depuisAdresse();
+}).catch(err => alert('Erreur de base de données : ' + err));
+
+if ('serviceWorker' in navigator) {
+  // pas de service worker : évite de servir une ancienne version en cache
+}
+</script>
+</body>
+</html>

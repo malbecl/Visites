@@ -29,6 +29,9 @@
   .travaux { display: grid; grid-template-columns: 1fr 100px 90px; gap: 6px; align-items: center; margin-bottom: 6px; }
   .travaux span { font-size: 14px; }
   .travaux input, .travaux select { padding: 8px; }
+  .travaux input.auto { background: #eef6ff; }
+  .aideTrav { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  .aideTrav button { flex: 0 0 auto; padding: 8px 12px; font-size: 14px; }
   .media { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .media > div { position: relative; }
   .media img, .media video { width: 100px; height: 100px; object-fit: cover; border-radius: 8px; }
@@ -167,7 +170,8 @@
     <input id="risques">
 
     <h2>Travaux à prévoir</h2>
-    <p class="muted">Niveau : aucun / léger / moyen / lourd, et coût estimé en €.</p>
+    <p class="muted">Choisissez un niveau : le coût est estimé automatiquement (surface habitable × barème). Vous pouvez corriger chaque montant. Fond bleu = estimation automatique.</p>
+    <div class="aideTrav"><button type="button" class="sec" id="btnRecalc">🔄 Recalculer les estimations</button></div>
     <div id="travauxListe"></div>
 
     <h2>Notes</h2>
@@ -238,9 +242,38 @@ const sauver = m => new Promise(res => { const r = tx('readwrite').put(m); r.ons
 const effacer = id => new Promise(res => { const r = tx('readwrite').delete(id); r.onsuccess = () => res(); });
 
 // ---------- Constantes ----------
-const TRAVAUX = ['Sols', 'Peinture', 'Électricité', 'Chauffage', 'Plomberie', 'Isolation', 'Fenêtres / menuiseries',
-  'Toiture', 'Façade', 'Cuisine', 'Salle de bain / WC', 'Piscine', 'Humidité / assainissement', 'Clôture / extérieur'];
 const NIVEAUX = ['aucun', 'léger', 'moyen', 'lourd'];
+
+// Barème indicatif : [léger, moyen, lourd]
+// m2 = coût par m² habitable ; fixe = montant forfaitaire en €
+const BAREME = {
+  'Sols':                      { m2: [20, 50, 100] },
+  'Peinture':                  { m2: [15, 30, 50] },
+  'Électricité':               { m2: [30, 80, 140] },
+  'Chauffage':                 { m2: [30, 90, 180] },
+  'Plomberie':                 { m2: [20, 60, 120] },
+  'Isolation':                 { m2: [30, 70, 140] },
+  'Fenêtres / menuiseries':    { m2: [25, 60, 110] },
+  'Toiture':                   { m2: [40, 100, 200] },
+  'Façade':                    { m2: [25, 60, 120] },
+  'Cuisine':                   { fixe: [3000, 8000, 18000] },
+  'Salle de bain / WC':        { fixe: [3000, 7000, 15000] },
+  'Piscine':                   { fixe: [2000, 8000, 25000] },
+  'Humidité / assainissement': { fixe: [2000, 6000, 15000] },
+  'Clôture / extérieur':       { fixe: [1000, 4000, 12000] }
+};
+const TRAVAUX = Object.keys(BAREME);
+
+function estimerCout(nom, niveau, surface) {
+  const i = NIVEAUX.indexOf(niveau) - 1;      // aucun = -1
+  const b = BAREME[nom];
+  if (i < 0 || !b) return '';
+  if (b.fixe) return b.fixe[i];
+  const s = Number(surface);
+  if (!s) return '';                          // surface inconnue : pas d'estimation
+  return Math.round(b.m2[i] * s / 100) * 100; // arrondi à la centaine
+}
+
 const CHAMPS = ['nom','adresse','statut','dateVisite','note','agenceNom','agent','tel','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
   'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques','annonce'];
 
@@ -347,10 +380,10 @@ function ouvrirFiche(m, deja) {
   montrer('vueForm');
 }
 function dessinerPrix() {
-  $('prixListe').innerHTML = '';
+   $ ('prixListe').innerHTML = '';
   courante.prix.forEach((p, i) => {
     const d = document.createElement('div'); d.className = 'prix';
-    d.innerHTML = `<input type="date" value="${p.date || ''}" style="flex:1.2">
+    d.innerHTML = `<input type="date" value=" $ {p.date || ''}" style="flex:1.2">
                    <input type="number" inputmode="decimal" placeholder="Prix €" value="${p.montant ?? ''}" style="flex:1.5">
                    <button class="sec" type="button" style="flex:0 0 44px;padding:0">✕</button>`;
     const [dt, mt, bt] = d.children;
@@ -361,18 +394,38 @@ function dessinerPrix() {
   });
 }
 function dessinerTravaux() {
-  $('travauxListe').innerHTML = '';
+   $ ('travauxListe').innerHTML = '';
   TRAVAUX.forEach(nom => {
     let t = courante.travaux.find(x => x.nom === nom);
     if (!t) { t = { nom, niveau: 'aucun', cout: '' }; courante.travaux.push(t); }
     const d = document.createElement('div'); d.className = 'travaux';
-    d.innerHTML = `<span>${nom}</span>
+    d.innerHTML = `<span> $ {nom}</span>
       <select>${NIVEAUX.map(n => `<option ${n === t.niveau ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <input type="number" inputmode="decimal" placeholder="€" value="${t.cout ?? ''}">`;
-    d.children[1].onchange = e => t.niveau = e.target.value;
-    d.children[2].oninput = e => { t.cout = e.target.value; majTotal(); };
-    $('travauxListe').appendChild(d);
+    const sel = d.children[1], inp = d.children[2];
+    if (t.auto) inp.classList.add('auto');
+    sel.onchange = e => {
+      t.niveau = e.target.value;
+      t.cout = estimerCout(nom, t.niveau, $('sHab').value);
+      t.auto = t.cout !== '';
+      inp.value = t.cout;
+      inp.classList.toggle('auto', t.auto);
+      majTotal();
+    };
+    inp.oninput = e => { t.cout = e.target.value; t.auto = false; inp.classList.remove('auto'); majTotal(); };
+     $ ('travauxListe').appendChild(d);
   });
+}
+
+// Recalcule tous les coûts selon les niveaux choisis (écrase les montants)
+function recalculerTravaux() {
+  if (! $ ('sHab').value) { alert("Renseignez d'abord la surface habitable pour estimer les postes au m²."); }
+  if (!confirm('Recalculer tous les coûts à partir des niveaux ? Les montants saisis à la main seront remplacés.')) return;
+  courante.travaux.forEach(t => {
+    t.cout = estimerCout(t.nom, t.niveau, $('sHab').value);
+    t.auto = t.cout !== '';
+  });
+  dessinerTravaux(); majTotal();
 }
 function majTotal() {
   const t = totalTravaux(courante);
@@ -381,13 +434,13 @@ function majTotal() {
 
 // ---------- Médias ----------
 function dessinerMedias() {
-  $('media').innerHTML = '';
+   $ ('media').innerHTML = '';
   courante.medias.forEach((mm, i) => {
     const url = URL.createObjectURL(mm.blob);
     const d = document.createElement('div');
     const estVideo = mm.type.startsWith('video');
     d.innerHTML = estVideo
-      ? `<video src="${url}" controls playsinline></video>`
+      ? `<video src=" $ {url}" controls playsinline></video>`
       : `<img src="${url}">`;
     const x = document.createElement('button');
     x.className = 'x'; x.textContent = '✕';
@@ -458,7 +511,7 @@ async function ajouterPdf(e) {
       CHAMPS.forEach(c => courante[c] = $(c).value);
       const r = analyserAnnonce(texte);
       appliquer(r, false);
-      $('annonce').value = $('annonce').value || r.texte;
+      $('annonce').value =  $ ('annonce').value || r.texte;
       majLiens();
       alert('Fiche complétée. Vérifiez les valeurs.');
     }
@@ -512,14 +565,14 @@ function analyserAnnonce(brut) {
   const ag = t.match(/(\d+(?:[.,]\d+)?)\s*%[^.\n]{0,30}(?:honoraires|agence)/i) || t.match(/honoraires[^.\n]{0,40}?(\d+(?:[.,]\d+)?)\s*%/i);
   if (ag) c.agence = num(ag[1]);
 
-  const ville = t.match(/\b(?:à|a)\s+([A-ZÉÈ][\p{L}'’ -]{2,40})\s*\(?(\d{5})\)?/u) || t.match(/([A-ZÉÈ][\p{L}'’ -]{2,40})\s*\((\d{5})\)/u);
+  const ville = t.match(/\b(?:à|a)\s+([A-ZÉÈ][\p{L}'’ -]{2,40})\s* $ ?(\d{5}) $ ?/u) || t.match(/([A-ZÉÈ][\p{L}'’ -]{2,40})\s* $ (\d{5}) $ /u);
   if (ville) c.adresse = ville[1].trim() + ' ' + ville[2];
   else { const cp = t.match(/\b(\d{5})\b/); if (cp) c.adresse = cp[1]; }
 
   const tel = t.match(/(?:\+33|0033|\b0)\s*[1-9](?:[\s.\-]?\d{2}){4}\b/);
   if (tel) c.tel = tel[0].trim();
 
-  if (c.adresse) c.nom = 'Maison ' + c.adresse.replace(/\s*\d{5}$/, '');
+  if (c.adresse) c.nom = 'Maison ' + c.adresse.replace(/\s*\d{5} $ /, '');
   return r;
 }
 // remplace = true : écrase ; false : ne remplit que les champs vides
@@ -614,6 +667,7 @@ $('btnSuppr').onclick = async () => {
   if (confirm('Supprimer définitivement cette fiche ?')) { await effacer(courante.id); await afficherListe(); montrer('vueListe'); }
 };
 $('addPrix').onclick = () => { courante.prix.push({ date: aujourdhui(), montant: '' }); dessinerPrix(); };
+$('btnRecalc').onclick = recalculerTravaux;
 $('btnPhoto').onclick = () => $('inPhoto').click();
 $('btnVideo').onclick = () => $('inVideo').click();
 $('btnGalerie').onclick = () => $('inGalerie').click();
@@ -621,15 +675,5 @@ $('btnGalerie').onclick = () => $('inGalerie').click();
 $('btnPdf').onclick = () => $('inPdf').click();
 $('inPdf').onchange = ajouterPdf;
 $('btnImportAnnonce').onclick = importerPressePapiers;
-$('btnAnalyser').onclick = () => creerDepuisTexte($('zoneColle').value);
-$('btnRetourColle').onclick = () => montrer('vueListe');
-$('btnMenu').onclick = () => montrer('vueSauv');
-$('btnRetourSauv').onclick = () => montrer('vueListe');
-$('btnExport').onclick = exporter;
-$('inImport').onchange = importer;
-
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-ouvrirDB().then(afficherListe).then(depuisAdresse);
-</script>
-</body>
-</html>
+ $ ('btnAnalyser').onclick = () => creerDepuisTexte( $ ('zoneColle').value);
+$('btnR

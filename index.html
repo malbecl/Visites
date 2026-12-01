@@ -46,19 +46,34 @@
   .badge.rouge { background: #ff3b30; }
   .badge.orange { background: #ff9500; }
   .badge.vert { background: #34c759; }
+  .pdfItem { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+  .pdfItem span { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdfItem button { padding: 6px 10px; font-size: 14px; }
+  #zoneColle { min-height: 160px; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1 id="titre">Mes visites new</h1>
+  <h1 id="titre">Mes visites</h1>
   <button id="btnMenu">Sauvegarde</button>
 </header>
 
 <main>
   <section id="vueListe">
+    <button class="sec" id="btnImportAnnonce" style="width:100%;margin-bottom:10px">📋 Importer une annonce</button>
     <div id="liste"></div>
     <p id="vide" class="muted" style="text-align:center;margin-top:40px">Aucune fiche pour le moment.<br>Appuyez sur « + Nouvelle visite ».</p>
+  </section>
+
+  <section id="vueColle" class="hidden">
+    <div class="card">
+      <h3>Importer une annonce</h3>
+      <p class="muted">Dans Safari, sur l'annonce : appui long sur le texte, « Tout sélectionner », « Copier ». Puis collez ici (appui long dans la zone, « Coller »).</p>
+      <textarea id="zoneColle" placeholder="Collez ici le texte de l'annonce (ou son lien)"></textarea>
+      <button id="btnAnalyser" style="width:100%;margin-top:10px">Créer la fiche</button>
+    </div>
+    <button class="sec" id="btnRetourColle">Retour</button>
   </section>
 
   <section id="vueForm" class="hidden">
@@ -146,6 +161,13 @@
     <input type="file" id="inGalerie" accept="image/*,video/*" multiple class="hidden">
     <div class="media" id="media"></div>
 
+    <h2>Annonce</h2>
+    <button type="button" class="sec" id="btnPdf" style="width:100%">📄 Joindre le PDF de l'annonce</button>
+    <input type="file" id="inPdf" accept="application/pdf" class="hidden">
+    <div id="pdfListe"></div>
+    <label>Texte de l'annonce</label>
+    <textarea id="annonce" style="min-height:120px"></textarea>
+
     <p class="muted" id="total" style="margin-top:20px"></p>
     <button type="button" class="danger" id="btnSuppr" style="margin-top:10px">Supprimer cette fiche</button>
   </section>
@@ -153,7 +175,7 @@
   <section id="vueSauv" class="hidden">
     <div class="card">
       <h3>Exporter</h3>
-      <p class="muted">Crée un fichier avec toutes vos fiches et médias. Enregistrez-le dans Fichiers / iCloud.</p>
+      <p class="muted">Crée un fichier avec toutes vos fiches, médias et PDF. Enregistrez-le dans Fichiers / iCloud.</p>
       <button id="btnExport">Exporter mes fiches</button>
     </div>
     <div class="card">
@@ -171,6 +193,7 @@
   <button id="btnSave">Enregistrer</button>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 // ---------- Base de données (IndexedDB) ----------
 const DB_NAME = 'fichesVisite', STORE = 'maisons';
@@ -193,7 +216,7 @@ const TRAVAUX = ['Sols', 'Peinture', 'Électricité', 'Chauffage', 'Plomberie', 
   'Toiture', 'Façade', 'Cuisine', 'Salle de bain / WC', 'Piscine', 'Humidité / assainissement', 'Clôture / extérieur'];
 const NIVEAUX = ['aucun', 'léger', 'moyen', 'lourd'];
 const CHAMPS = ['nom','adresse','statut','dateVisite','note','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
-  'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques'];
+  'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques','annonce'];
 
 let courante = null, existe = false;
 const $ = id => document.getElementById(id);
@@ -218,10 +241,10 @@ function majLabelDate() {
 
 // ---------- Navigation ----------
 function montrer(vue) {
-  ['vueListe', 'vueForm', 'vueSauv'].forEach(v => $(v).classList.toggle('hidden', v !== vue));
+  ['vueListe', 'vueForm', 'vueSauv', 'vueColle'].forEach(v => $(v).classList.toggle('hidden', v !== vue));
   $('barListe').classList.toggle('hidden', vue !== 'vueListe');
   $('barForm').classList.toggle('hidden', vue !== 'vueForm');
-  $('titre').textContent = vue === 'vueForm' ? 'Fiche' : vue === 'vueSauv' ? 'Sauvegarde' : 'Mes visites';
+  $('titre').textContent = vue === 'vueForm' ? 'Fiche' : vue === 'vueSauv' ? 'Sauvegarde' : vue === 'vueColle' ? 'Importer' : 'Mes visites';
   $('btnMenu').classList.toggle('hidden', vue !== 'vueListe');
   window.scrollTo(0, 0);
 }
@@ -247,7 +270,7 @@ async function afficherListe() {
       <h3>${esc(m.nom || m.adresse || 'Sans nom')}</h3>
       <div class="muted">${esc(m.adresse || '')}</div>
       <div>${dernier ? '<b>' + fmt(dernier) + ' €</b>' : ''}${m.sHab ? ' · ' + fmt(m.sHab) + ' m²' : ''}${m.sTer ? ' · terrain ' + fmt(m.sTer) + ' m²' : ''}</div>
-      <div>${m.etat ? '<span class="tag">' + esc(m.etat) + '</span>' : ''}${m.dpe ? '<span class="tag">DPE ' + esc(m.dpe) + '</span>' : ''}${total ? '<span class="tag">Travaux ≈ ' + fmt(total) + ' €</span>' : ''}${m.note ? '<span class="tag">★ ' + esc(m.note) + '/10</span>' : ''}</div>`;
+      <div>${m.etat ? '<span class="tag">' + esc(m.etat) + '</span>' : ''}${m.dpe ? '<span class="tag">DPE ' + esc(m.dpe) + '</span>' : ''}${total ? '<span class="tag">Travaux ≈ ' + fmt(total) + ' €</span>' : ''}${m.note ? '<span class="tag">★ ' + esc(m.note) + '/10</span>' : ''}${(m.pdfs || []).length ? '<span class="tag">📄 PDF</span>' : ''}</div>`;
     d.onclick = () => ouvrirFiche(m, true);
     $('liste').appendChild(d);
   });
@@ -255,15 +278,16 @@ async function afficherListe() {
 
 // ---------- Formulaire ----------
 function nouvelleFiche() {
-  return { id: nouvelId(), prix: [{ date: aujourdhui(), montant: '' }], travaux: [], medias: [], statut: 'contacter', dateVisite: '' };
+  return { id: nouvelId(), prix: [{ date: aujourdhui(), montant: '' }], travaux: [], medias: [], pdfs: [], statut: 'contacter', dateVisite: '' };
 }
 function ouvrirFiche(m, deja) {
-  courante = { ...m, prix: (m.prix || []).map(p => ({ ...p })), travaux: (m.travaux || []).map(t => ({ ...t })), medias: [...(m.medias || [])] };
+  courante = { ...m, prix: (m.prix || []).map(p => ({ ...p })), travaux: (m.travaux || []).map(t => ({ ...t })),
+               medias: [...(m.medias || [])], pdfs: [...(m.pdfs || [])] };
   existe = deja;
   CHAMPS.forEach(c => $(c).value = m[c] ?? '');
   $('statut').value = statutDe(m);
   majLabelDate();
-  dessinerPrix(); dessinerTravaux(); dessinerMedias(); majTotal();
+  dessinerPrix(); dessinerTravaux(); dessinerMedias(); dessinerPdfs(); majTotal();
   $('btnSuppr').classList.toggle('hidden', !existe);
   montrer('vueForm');
 }
@@ -322,6 +346,146 @@ function ajouterFichiers(e) {
   dessinerMedias();
 }
 
+// ---------- PDF de l'annonce ----------
+function dessinerPdfs() {
+  $('pdfListe').innerHTML = '';
+  courante.pdfs.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'pdfItem';
+    d.innerHTML = `<span>📄 ${esc(p.nom || 'annonce.pdf')}</span>
+      <button type="button" class="sec">Ouvrir</button>
+      <button type="button" class="sec">✕</button>`;
+    d.children[1].onclick = () => window.open(URL.createObjectURL(p.blob), '_blank');
+    d.children[2].onclick = () => { if (confirm('Retirer ce PDF ?')) { courante.pdfs.splice(i, 1); dessinerPdfs(); } };
+    $('pdfListe').appendChild(d);
+  });
+}
+async function texteDuPdf(blob) {
+  if (!window.pdfjsLib) throw new Error('pdfjs absent');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+  let texte = '';
+  for (let p = 1; p <= Math.min(pdf.numPages, 8); p++) {
+    const page = await pdf.getPage(p);
+    const contenu = await page.getTextContent();
+    let ligne = '', y = null;
+    for (const it of contenu.items) {
+      const yy = it.transform[5];
+      if (y !== null && Math.abs(yy - y) > 3) { texte += ligne.trim() + '\n'; ligne = ''; }
+      ligne += it.str + ' '; y = yy;
+    }
+    texte += ligne.trim() + '\n';
+  }
+  return texte;
+}
+async function ajouterPdf(e) {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  courante.pdfs.push({ nom: f.name, blob: f });
+  dessinerPdfs();
+  try {
+    const texte = await texteDuPdf(f);
+    if (texte.trim().length > 50 && confirm('Pré-remplir les champs vides de la fiche à partir du PDF ?')) {
+      CHAMPS.forEach(c => courante[c] = $(c).value);
+      const r = analyserAnnonce(texte);
+      appliquer(r, false);
+      $('annonce').value = $('annonce').value || r.texte;
+      alert('Fiche complétée. Vérifiez les valeurs.');
+    }
+  } catch (err) { alert('PDF joint. Lecture du texte impossible (connexion ou PDF en image).'); }
+}
+
+// ---------- Analyse d'une annonce ----------
+const num = s => Number(String(s).replace(/[\s\u00a0\u202f.]/g, '').replace(',', '.'));
+function analyserAnnonce(brut) {
+  const texte = String(brut || '').replace(/\r/g, '').trim();
+  const t = texte.replace(/[\u00a0\u202f]/g, ' ');
+  const r = { texte, prix: [], champs: {} };
+  const c = r.champs;
+
+  const lien = t.match(/https?:\/\/[^\s]+/);
+  if (lien) c.lien = lien[0];
+
+  // Prix : on prend le plus grand montant en € plausible
+  const prix = [...t.matchAll(/(\d{1,3}(?:[ .]\d{3})+|\d{5,8})\s*(?:€|euros?)/gi)].map(m => num(m[1])).filter(n => n >= 20000 && n <= 20000000);
+  if (prix.length) r.prix = [Math.max(...prix)];
+
+  const hab = t.match(/(\d+(?:[.,]\d+)?)\s*m[²2]\s*(?:habitables?|de surface habitable)/i)
+           || t.match(/surface\s*(?:habitable)?\s*:?\s*(\d+(?:[.,]\d+)?)\s*m/i)
+           || t.match(/(?:maison|villa|pavillon)[^.\n]{0,40}?(\d+(?:[.,]\d+)?)\s*m[²2]/i);
+  if (hab) c.sHab = num(hab[1]);
+
+  const ter = t.match(/terrain\s*(?:de|:)?\s*(\d[\d ]*(?:[.,]\d+)?)\s*m[²2]/i)
+           || t.match(/(\d[\d ]*(?:[.,]\d+)?)\s*m[²2]\s*(?:de\s*)?terrain/i)
+           || t.match(/parcelle\s*(?:de|:)?\s*(\d[\d ]*)\s*m[²2]/i);
+  if (ter) c.sTer = num(ter[1]);
+
+  const sol = t.match(/sous[- ]sol[^.\n]{0,25}?(\d+(?:[.,]\d+)?)\s*m[²2]/i) || t.match(/(\d+(?:[.,]\d+)?)\s*m[²2][^.\n]{0,15}sous[- ]sol/i);
+  if (sol) c.sSol = num(sol[1]);
+
+  const pcs = t.match(/(\d+)\s*pi[èe]ces?/i); if (pcs) c.pieces = pcs[1];
+  const chb = t.match(/(\d+)\s*chambres?/i); if (chb) c.chambres = chb[1];
+  const an = t.match(/(?:construit|construction|année)[^.\n]{0,20}?((?:18|19|20)\d{2})/i); if (an) c.annee = an[1];
+
+  const ch = [['Pompe à chaleur', /pompe\s*à\s*chaleur|\bPAC\b/i], ['Géothermie', /g[ée]othermi/i], ['Bois / granulés', /granul|pellet/i],
+    ['Poêle', /po[êe]le/i], ['Fioul', /fioul|mazout/i], ['Gaz', /chauffage[^.\n]{0,30}gaz|gaz\s*(?:de ville|naturel)|chaudière gaz/i],
+    ['Chauffage urbain', /chauffage urbain|collectif/i], ['Électrique', /chauffage[^.\n]{0,30}[ée]lectrique|[ée]lectrique/i]];
+  for (const [nom, re] of ch) if (re.test(t)) { c.chauffage = nom; break; }
+
+  const dpe = t.match(/DPE\s*:?\s*(?:classe\s*)?([A-G])\b/i) || t.match(/classe\s*[ée]nergie\s*:?\s*([A-G])\b/i) || t.match(/[ée]nergie\s*:?\s*([A-G])\b/);
+  if (dpe) c.dpe = dpe[1].toUpperCase();
+
+  if (/fosse\s*septique|assainissement\s*individuel/i.test(t)) c.assain = 'Fosse septique';
+  else if (/tout[- ]à[- ]l'[ée]gout|assainissement collectif/i.test(t)) c.assain = "Tout-à-l'égout";
+
+  const tf = t.match(/taxe\s*fonci[èe]re[^0-9]{0,20}(\d[\d ]*)\s*€?/i); if (tf) c.taxe = num(tf[1]);
+  const ag = t.match(/(\d+(?:[.,]\d+)?)\s*%[^.\n]{0,30}(?:honoraires|agence)/i) || t.match(/honoraires[^.\n]{0,40}?(\d+(?:[.,]\d+)?)\s*%/i);
+  if (ag) c.agence = num(ag[1]);
+
+  const ville = t.match(/\b(?:à|a)\s+([A-ZÉÈ][\p{L}'’ -]{2,40})\s*\(?(\d{5})\)?/u) || t.match(/([A-ZÉÈ][\p{L}'’ -]{2,40})\s*\((\d{5})\)/u);
+  if (ville) c.adresse = ville[1].trim() + ' ' + ville[2];
+  else { const cp = t.match(/\b(\d{5})\b/); if (cp) c.adresse = cp[1]; }
+
+  if (c.adresse) c.nom = 'Maison ' + c.adresse.replace(/\s*\d{5}$/, '');
+  return r;
+}
+// remplace = true : écrase ; false : ne remplit que les champs vides
+function appliquer(r, remplace) {
+  for (const k in r.champs) {
+    const el = $(k); if (!el) continue;
+    if (remplace || !el.value) el.value = r.champs[k];
+  }
+  if (r.prix.length) {
+    const vide = courante.prix.every(p => p.montant === '' || p.montant == null);
+    if (vide) { courante.prix = [{ date: aujourdhui(), montant: r.prix[0] }]; dessinerPrix(); }
+  }
+}
+async function creerDepuisTexte(texte) {
+  if (!texte || !texte.trim()) { alert('Rien à importer.'); return; }
+  const r = analyserAnnonce(texte);
+  ouvrirFiche(nouvelleFiche(), false);
+  appliquer(r, true);
+  $('annonce').value = r.texte.length > 20000 ? r.texte.slice(0, 20000) : r.texte;
+  const trouves = Object.keys(r.champs).length + (r.prix.length ? 1 : 0);
+  alert(trouves ? 'Fiche pré-remplie (' + trouves + ' info(s) reconnue(s)). Vérifiez, complétez, puis Enregistrer.' : 'Aucune info reconnue : le texte est gardé dans la fiche.');
+}
+async function importerPressePapiers() {
+  try {
+    const texte = await navigator.clipboard.readText();
+    if (texte && texte.trim()) { await creerDepuisTexte(texte); return; }
+  } catch (e) { /* refus ou indisponible : zone de collage */ }
+  $('zoneColle').value = '';
+  montrer('vueColle');
+}
+function depuisAdresse() {
+  const h = location.hash;
+  if (h.startsWith('#import=')) {
+    let texte = '';
+    try { texte = decodeURIComponent(h.slice(8)); } catch (e) { texte = h.slice(8); }
+    history.replaceState(null, '', location.pathname + location.search);
+    creerDepuisTexte(texte);
+  }
+}
+
 // ---------- Enregistrement ----------
 async function enregistrer() {
   CHAMPS.forEach(c => courante[c] = $(c).value);
@@ -339,6 +503,7 @@ async function exporter() {
   const maisons = await toutes();
   for (const m of maisons) {
     m.medias = await Promise.all((m.medias || []).map(async mm => ({ type: mm.type, data: await blobVersB64(mm.blob) })));
+    m.pdfs = await Promise.all((m.pdfs || []).map(async p => ({ nom: p.nom, data: await blobVersB64(p.blob) })));
   }
   const blob = new Blob([JSON.stringify(maisons)], { type: 'application/json' });
   const fichier = new File([blob], 'fiches-visite-' + aujourdhui() + '.json', { type: 'application/json' });
@@ -354,6 +519,7 @@ async function importer(e) {
     const maisons = JSON.parse(await f.text());
     for (const m of maisons) {
       m.medias = await Promise.all((m.medias || []).map(async mm => ({ type: mm.type, blob: await b64VersBlob(mm.data) })));
+      m.pdfs = await Promise.all((m.pdfs || []).map(async p => ({ nom: p.nom, blob: await b64VersBlob(p.data) })));
       await sauver(m);
     }
     alert(maisons.length + ' fiche(s) importée(s).');
@@ -375,13 +541,18 @@ $('btnPhoto').onclick = () => $('inPhoto').click();
 $('btnVideo').onclick = () => $('inVideo').click();
 $('btnGalerie').onclick = () => $('inGalerie').click();
 ['inPhoto', 'inVideo', 'inGalerie'].forEach(id => $(id).onchange = ajouterFichiers);
+$('btnPdf').onclick = () => $('inPdf').click();
+$('inPdf').onchange = ajouterPdf;
+$('btnImportAnnonce').onclick = importerPressePapiers;
+$('btnAnalyser').onclick = () => creerDepuisTexte($('zoneColle').value);
+$('btnRetourColle').onclick = () => montrer('vueListe');
 $('btnMenu').onclick = () => montrer('vueSauv');
 $('btnRetourSauv').onclick = () => montrer('vueListe');
 $('btnExport').onclick = exporter;
 $('inImport').onchange = importer;
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-ouvrirDB().then(afficherListe);
+ouvrirDB().then(afficherListe).then(depuisAdresse);
 </script>
 </body>
 </html>

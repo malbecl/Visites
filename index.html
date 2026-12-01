@@ -39,6 +39,13 @@
   .bar > * { flex: 1; }
   .hidden { display: none !important; }
   .tag { display: inline-block; background: #e5e5ea; border-radius: 6px; padding: 2px 8px; font-size: 12px; margin: 2px 2px 0 0; }
+  .card.st-rouge { border-left: 6px solid #ff3b30; }
+  .card.st-orange { border-left: 6px solid #ff9500; }
+  .card.st-vert { border-left: 6px solid #34c759; }
+  .badge { display: inline-block; color: #fff; border-radius: 6px; padding: 3px 9px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .badge.rouge { background: #ff3b30; }
+  .badge.orange { background: #ff9500; }
+  .badge.vert { background: #34c759; }
 </style>
 </head>
 <body>
@@ -60,8 +67,14 @@
     <input id="nom" placeholder="ex. Maison rue des Lilas">
     <label>Adresse / localisation</label>
     <input id="adresse" placeholder="Adresse, ville, quartier">
+    <label>Statut de la visite</label>
+    <select id="statut">
+      <option value="contacter">🔴 À contacter</option>
+      <option value="planifiee">🟠 Visite planifiée</option>
+      <option value="visitee">🟢 Visitée</option>
+    </select>
     <div class="row">
-      <div><label>Date de visite</label><input type="date" id="dateVisite"></div>
+      <div><label id="labelDate">Date de visite</label><input type="date" id="dateVisite"></div>
       <div><label>Note (/10)</label><input type="number" id="note" min="0" max="10" step="0.5" inputmode="decimal"></div>
     </div>
     <label>Contact agence / vendeur</label>
@@ -179,7 +192,7 @@ const effacer = id => new Promise(res => { const r = tx('readwrite').delete(id);
 const TRAVAUX = ['Sols', 'Peinture', 'Électricité', 'Chauffage', 'Plomberie', 'Isolation', 'Fenêtres / menuiseries',
   'Toiture', 'Façade', 'Cuisine', 'Salle de bain / WC', 'Piscine', 'Humidité / assainissement', 'Clôture / extérieur'];
 const NIVEAUX = ['aucun', 'léger', 'moyen', 'lourd'];
-const CHAMPS = ['nom','adresse','dateVisite','note','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
+const CHAMPS = ['nom','adresse','statut','dateVisite','note','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
   'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques'];
 
 let courante = null, existe = false;
@@ -189,6 +202,19 @@ const fmt = n => (n || n === 0) ? Number(n).toLocaleString('fr-FR') : '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
 const totalTravaux = m => (m.travaux || []).reduce((s, t) => s + (Number(t.cout) || 0), 0);
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
+
+// ---------- Statut de visite ----------
+const STATUTS = {
+  contacter: { texte: 'À contacter', couleur: 'rouge', ordre: 1 },
+  planifiee: { texte: 'Planifiée', couleur: 'orange', ordre: 0 },
+  visitee:   { texte: 'Visitée', couleur: 'vert', ordre: 2 }
+};
+const statutDe = m => STATUTS[m.statut] ? m.statut : 'contacter';
+const dateFr = s => s ? s.split('-').reverse().join('/') : '';
+function majLabelDate() {
+  const s = $('statut').value;
+  $('labelDate').textContent = s === 'planifiee' ? 'Date de visite prévue' : s === 'visitee' ? 'Date de visite' : 'Date de visite (si connue)';
+}
 
 // ---------- Navigation ----------
 function montrer(vue) {
@@ -202,7 +228,12 @@ function montrer(vue) {
 
 // ---------- Liste ----------
 async function afficherListe() {
-  const maisons = (await toutes()).sort((a, b) => (b.dateVisite || '').localeCompare(a.dateVisite || ''));
+  const maisons = (await toutes()).sort((a, b) => {
+    const sa = STATUTS[statutDe(a)], sb = STATUTS[statutDe(b)];
+    if (sa.ordre !== sb.ordre) return sa.ordre - sb.ordre;
+    const da = a.dateVisite || '9999', db2 = b.dateVisite || '9999';
+    return sa.ordre === 2 ? db2.localeCompare(da) : da.localeCompare(db2);
+  });
   $('vide').classList.toggle('hidden', maisons.length > 0);
   $('liste').innerHTML = '';
   maisons.forEach(m => {
@@ -210,8 +241,10 @@ async function afficherListe() {
     const dernier = prix.length ? prix[prix.length - 1].montant : null;
     const total = totalTravaux(m);
     const d = document.createElement('div');
-    d.className = 'card';
-    d.innerHTML = `<h3>${esc(m.nom || m.adresse || 'Sans nom')}</h3>
+    const st = STATUTS[statutDe(m)];
+    d.className = 'card st-' + st.couleur;
+    d.innerHTML = `<span class="badge ${st.couleur}">${st.texte}${m.dateVisite ? ' · ' + dateFr(m.dateVisite) : ''}</span>
+      <h3>${esc(m.nom || m.adresse || 'Sans nom')}</h3>
       <div class="muted">${esc(m.adresse || '')}</div>
       <div>${dernier ? '<b>' + fmt(dernier) + ' €</b>' : ''}${m.sHab ? ' · ' + fmt(m.sHab) + ' m²' : ''}${m.sTer ? ' · terrain ' + fmt(m.sTer) + ' m²' : ''}</div>
       <div>${m.etat ? '<span class="tag">' + esc(m.etat) + '</span>' : ''}${m.dpe ? '<span class="tag">DPE ' + esc(m.dpe) + '</span>' : ''}${total ? '<span class="tag">Travaux ≈ ' + fmt(total) + ' €</span>' : ''}${m.note ? '<span class="tag">★ ' + esc(m.note) + '/10</span>' : ''}</div>`;
@@ -222,12 +255,14 @@ async function afficherListe() {
 
 // ---------- Formulaire ----------
 function nouvelleFiche() {
-  return { id: nouvelId(), prix: [{ date: aujourdhui(), montant: '' }], travaux: [], medias: [], dateVisite: aujourdhui() };
+  return { id: nouvelId(), prix: [{ date: aujourdhui(), montant: '' }], travaux: [], medias: [], statut: 'contacter', dateVisite: '' };
 }
 function ouvrirFiche(m, deja) {
   courante = { ...m, prix: (m.prix || []).map(p => ({ ...p })), travaux: (m.travaux || []).map(t => ({ ...t })), medias: [...(m.medias || [])] };
   existe = deja;
   CHAMPS.forEach(c => $(c).value = m[c] ?? '');
+  $('statut').value = statutDe(m);
+  majLabelDate();
   dessinerPrix(); dessinerTravaux(); dessinerMedias(); majTotal();
   $('btnSuppr').classList.toggle('hidden', !existe);
   montrer('vueForm');
@@ -328,6 +363,7 @@ async function importer(e) {
 }
 
 // ---------- Branchements ----------
+$('statut').onchange = majLabelDate;
 $('btnNouveau').onclick = () => ouvrirFiche(nouvelleFiche(), false);
 $('btnAnnuler').onclick = () => montrer('vueListe');
 $('btnSave').onclick = enregistrer;

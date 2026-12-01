@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Visites">
+<title>Fiches de visite</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, sans-serif; margin: 0; background: #f2f2f7; color: #111; }
+  header { background: #0a84ff; color: #fff; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top));
+           display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; }
+  button { font-size: 16px; border: 0; border-radius: 10px; padding: 10px 14px; background: #0a84ff; color: #fff; }
+  button.sec { background: #e5e5ea; color: #111; }
+  button.danger { background: #ff3b30; }
+  header button { background: rgba(255,255,255,.25); }
+  main { padding: 12px; max-width: 700px; margin: auto; padding-bottom: 90px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 4px; }
+  .muted { color: #666; font-size: 14px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+  textarea { min-height: 70px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; color: #0a84ff; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; min-width: 0; }
+  .travaux { display: grid; grid-template-columns: 1fr 100px 90px; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .travaux span { font-size: 14px; }
+  .travaux input, .travaux select { padding: 8px; }
+  .media { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .media > div { position: relative; }
+  .media img, .media video { width: 100px; height: 100px; object-fit: cover; border-radius: 8px; }
+  .media .x { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.6); border-radius: 50%; width: 24px; height: 24px; padding: 0; font-size: 14px; }
+  .prix { display: flex; gap: 6px; margin-bottom: 6px; }
+  .bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; padding: 10px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+         display: flex; gap: 8px; border-top: 1px solid #ddd; }
+  .bar > * { flex: 1; }
+  .hidden { display: none !important; }
+  .tag { display: inline-block; background: #e5e5ea; border-radius: 6px; padding: 2px 8px; font-size: 12px; margin: 2px 2px 0 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="titre">Mes visites</h1>
+  <button id="btnMenu">Sauvegarde</button>
+</header>
+
+<main>
+  <section id="vueListe">
+    <div id="liste"></div>
+    <p id="vide" class="muted" style="text-align:center;margin-top:40px">Aucune fiche pour le moment.<br>Appuyez sur « + Nouvelle visite ».</p>
+  </section>
+
+  <section id="vueForm" class="hidden">
+    <h2>Général</h2>
+    <label>Nom / référence</label>
+    <input id="nom" placeholder="ex. Maison rue des Lilas">
+    <label>Adresse / localisation</label>
+    <input id="adresse" placeholder="Adresse, ville, quartier">
+    <div class="row">
+      <div><label>Date de visite</label><input type="date" id="dateVisite"></div>
+      <div><label>Note (/10)</label><input type="number" id="note" min="0" max="10" step="0.5" inputmode="decimal"></div>
+    </div>
+    <label>Contact agence / vendeur</label>
+    <input id="contact" placeholder="Nom, téléphone">
+    <label>Lien de l'annonce</label>
+    <input id="lien" type="url" placeholder="https://...">
+
+    <h2>Prix</h2>
+    <div id="prixListe"></div>
+    <button type="button" class="sec" id="addPrix">+ Ajouter une évolution de prix</button>
+    <div class="row">
+      <div><label>Frais d'agence (%)</label><input id="agence" type="number" inputmode="decimal" step="0.1"></div>
+      <div><label>Taxe foncière (€/an)</label><input id="taxe" type="number" inputmode="decimal"></div>
+    </div>
+
+    <h2>Surfaces</h2>
+    <div class="row">
+      <div><label>Habitable (m²)</label><input id="sHab" type="number" inputmode="decimal"></div>
+      <div><label>Sous-sol (m²)</label><input id="sSol" type="number" inputmode="decimal"></div>
+      <div><label>Terrain (m²)</label><input id="sTer" type="number" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div><label>Pièces</label><input id="pieces" type="number" inputmode="numeric"></div>
+      <div><label>Chambres</label><input id="chambres" type="number" inputmode="numeric"></div>
+      <div><label>Année</label><input id="annee" type="number" inputmode="numeric"></div>
+    </div>
+
+    <h2>Technique</h2>
+    <label>Type de chauffage</label>
+    <select id="chauffage">
+      <option value="">—</option><option>Gaz</option><option>Fioul</option><option>Électrique</option>
+      <option>Pompe à chaleur</option><option>Bois / granulés</option><option>Poêle</option>
+      <option>Géothermie</option><option>Chauffage urbain</option><option>Autre</option>
+    </select>
+    <div class="row">
+      <div><label>DPE</label>
+        <select id="dpe"><option value="">—</option><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option></select></div>
+      <div><label>Assainissement</label>
+        <select id="assain"><option value="">—</option><option>Tout-à-l'égout</option><option>Fosse septique</option><option>Autre</option></select></div>
+    </div>
+    <label>État général</label>
+    <select id="etat">
+      <option value="">—</option><option>Excellent</option><option>Bon</option><option>Moyen</option><option>À rénover</option><option>À réhabiliter lourdement</option>
+    </select>
+
+    <h2>Environnement</h2>
+    <label>Quartier, bruit, vis-à-vis, exposition, commerces, écoles, transports</label>
+    <textarea id="environnement"></textarea>
+    <label>Risques (inondation, argile, radon…)</label>
+    <input id="risques">
+
+    <h2>Travaux à prévoir</h2>
+    <p class="muted">Niveau : aucun / léger / moyen / lourd, et coût estimé en €.</p>
+    <div id="travauxListe"></div>
+
+    <h2>Notes</h2>
+    <label>Points positifs</label><textarea id="plus"></textarea>
+    <label>Points négatifs</label><textarea id="moins"></textarea>
+    <label>Autres remarques</label><textarea id="remarques"></textarea>
+
+    <h2>Photos et vidéos</h2>
+    <div class="row">
+      <button type="button" class="sec" id="btnPhoto">📷 Photo</button>
+      <button type="button" class="sec" id="btnVideo">🎥 Vidéo</button>
+      <button type="button" class="sec" id="btnGalerie">🖼 Galerie</button>
+    </div>
+    <input type="file" id="inPhoto" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="inVideo" accept="video/*" capture="environment" class="hidden">
+    <input type="file" id="inGalerie" accept="image/*,video/*" multiple class="hidden">
+    <div class="media" id="media"></div>
+
+    <p class="muted" id="total" style="margin-top:20px"></p>
+    <button type="button" class="danger" id="btnSuppr" style="margin-top:10px">Supprimer cette fiche</button>
+  </section>
+
+  <section id="vueSauv" class="hidden">
+    <div class="card">
+      <h3>Exporter</h3>
+      <p class="muted">Crée un fichier avec toutes vos fiches et médias. Enregistrez-le dans Fichiers / iCloud.</p>
+      <button id="btnExport">Exporter mes fiches</button>
+    </div>
+    <div class="card">
+      <h3>Importer</h3>
+      <p class="muted">Restaure un fichier exporté (remplace les fiches de même identifiant).</p>
+      <input type="file" id="inImport" accept=".json,application/json">
+    </div>
+    <button class="sec" id="btnRetourSauv">Retour</button>
+  </section>
+</main>
+
+<div class="bar" id="barListe"><button id="btnNouveau">+ Nouvelle visite</button></div>
+<div class="bar hidden" id="barForm">
+  <button class="sec" id="btnAnnuler">Retour</button>
+  <button id="btnSave">Enregistrer</button>
+</div>
+
+<script>
+// ---------- Base de données (IndexedDB) ----------
+const DB_NAME = 'fichesVisite', STORE = 'maisons';
+let db;
+function ouvrirDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+const tx = m => db.transaction(STORE, m).objectStore(STORE);
+const toutes = () => new Promise(res => { const r = tx('readonly').getAll(); r.onsuccess = () => res(r.result); });
+const sauver = m => new Promise(res => { const r = tx('readwrite').put(m); r.onsuccess = () => res(); });
+const effacer = id => new Promise(res => { const r = tx('readwrite').delete(id); r.onsuccess = () => res(); });
+
+// ---------- Constantes ----------
+const TRAVAUX = ['Sols', 'Peinture', 'Électricité', 'Chauffage', 'Plomberie', 'Isolation', 'Fenêtres / menuiseries',
+  'Toiture', 'Façade', 'Cuisine', 'Salle de bain / WC', 'Piscine', 'Humidité / assainissement', 'Clôture / extérieur'];
+const NIVEAUX = ['aucun', 'léger', 'moyen', 'lourd'];
+const CHAMPS = ['nom','adresse','dateVisite','note','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
+  'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques'];
+
+let courante = null, existe = false;
+const $ = id => document.getElementById(id);
+const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const fmt = n => (n || n === 0) ? Number(n).toLocaleString('fr-FR') : '';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
+const totalTravaux = m => (m.travaux || []).reduce((s, t) => s + (Number(t.cout) || 0), 0);
+const aujourdhui = () => new Date().toISOString().slice(0, 10);
+
+// ---------- Navigation ----------
+function montrer(vue) {
+  ['vueListe', 'vueForm', 'vueSauv'].forEach(v => $(v).classList.toggle('hidden', v !== vue));
+  $('barListe').classList.toggle('hidden', vue !== 'vueListe');
+  $('barForm').classList.toggle('hidden', vue !== 'vueForm');
+  $('titre').textContent = vue === 'vueForm' ? 'Fiche' : vue === 'vueSauv' ? 'Sauvegarde' : 'Mes visites';
+  $('btnMenu').classList.toggle('hidden', vue !== 'vueListe');
+  window.scrollTo(0, 0);
+}
+
+// ---------- Liste ----------
+async function afficherListe() {
+  const maisons = (await toutes()).sort((a, b) => (b.dateVisite || '').localeCompare(a.dateVisite || ''));
+  $('vide').classList.toggle('hidden', maisons.length > 0);
+  $('liste').innerHTML = '';
+  maisons.forEach(m => {
+    const prix = (m.prix || []).filter(p => p.montant !== '' && p.montant != null);
+    const dernier = prix.length ? prix[prix.length - 1].montant : null;
+    const total = totalTravaux(m);
+    const d = document.createElement('div');
+    d.className = 'card';
+    d.innerHTML = `<h3>${esc(m.nom || m.adresse || 'Sans nom')}</h3>
+      <div class="muted">${esc(m.adresse || '')}</div>
+      <div>${dernier ? '<b>' + fmt(dernier) + ' €</b>' : ''}${m.sHab ? ' · ' + fmt(m.sHab) + ' m²' : ''}${m.sTer ? ' · terrain ' + fmt(m.sTer) + ' m²' : ''}</div>
+      <div>${m.etat ? '<span class="tag">' + esc(m.etat) + '</span>' : ''}${m.dpe ? '<span class="tag">DPE ' + esc(m.dpe) + '</span>' : ''}${total ? '<span class="tag">Travaux ≈ ' + fmt(total) + ' €</span>' : ''}${m.note ? '<span class="tag">★ ' + esc(m.note) + '/10</span>' : ''}</div>`;
+    d.onclick = () => ouvrirFiche(m, true);
+    $('liste').appendChild(d);
+  });
+}
+
+// ---------- Formulaire ----------
+function nouvelleFiche() {
+  return { id: nouvelId(), prix: [{ date: aujourdhui(), montant: '' }], travaux: [], medias: [], dateVisite: aujourdhui() };
+}
+function ouvrirFiche(m, deja) {
+  courante = { ...m, prix: (m.prix || []).map(p => ({ ...p })), travaux: (m.travaux || []).map(t => ({ ...t })), medias: [...(m.medias || [])] };
+  existe = deja;
+  CHAMPS.forEach(c => $(c).value = m[c] ?? '');
+  dessinerPrix(); dessinerTravaux(); dessinerMedias(); majTotal();
+  $('btnSuppr').classList.toggle('hidden', !existe);
+  montrer('vueForm');
+}
+function dessinerPrix() {
+  $('prixListe').innerHTML = '';
+  courante.prix.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'prix';
+    d.innerHTML = `<input type="date" value="${p.date || ''}" style="flex:1.2">
+                   <input type="number" inputmode="decimal" placeholder="Prix €" value="${p.montant ?? ''}" style="flex:1.5">
+                   <button class="sec" type="button" style="flex:0 0 44px;padding:0">✕</button>`;
+    const [dt, mt, bt] = d.children;
+    dt.onchange = () => p.date = dt.value;
+    mt.oninput = () => p.montant = mt.value;
+    bt.onclick = () => { courante.prix.splice(i, 1); dessinerPrix(); };
+    $('prixListe').appendChild(d);
+  });
+}
+function dessinerTravaux() {
+  $('travauxListe').innerHTML = '';
+  TRAVAUX.forEach(nom => {
+    let t = courante.travaux.find(x => x.nom === nom);
+    if (!t) { t = { nom, niveau: 'aucun', cout: '' }; courante.travaux.push(t); }
+    const d = document.createElement('div'); d.className = 'travaux';
+    d.innerHTML = `<span>${nom}</span>
+      <select>${NIVEAUX.map(n => `<option ${n === t.niveau ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <input type="number" inputmode="decimal" placeholder="€" value="${t.cout ?? ''}">`;
+    d.children[1].onchange = e => t.niveau = e.target.value;
+    d.children[2].oninput = e => { t.cout = e.target.value; majTotal(); };
+    $('travauxListe').appendChild(d);
+  });
+}
+function majTotal() {
+  const t = totalTravaux(courante);
+  $('total').textContent = t ? 'Total travaux estimé : ' + fmt(t) + ' €' : '';
+}
+
+// ---------- Médias ----------
+function dessinerMedias() {
+  $('media').innerHTML = '';
+  courante.medias.forEach((mm, i) => {
+    const url = URL.createObjectURL(mm.blob);
+    const d = document.createElement('div');
+    d.innerHTML = mm.type.startsWith('video')
+      ? `<video src="${url}" controls playsinline></video>`
+      : `<img src="${url}">`;
+    const x = document.createElement('button');
+    x.className = 'x'; x.textContent = '✕';
+    x.onclick = () => { courante.medias.splice(i, 1); dessinerMedias(); };
+    d.appendChild(x);
+    $('media').appendChild(d);
+  });
+}
+function ajouterFichiers(e) {
+  for (const f of e.target.files) courante.medias.push({ type: f.type || 'image/jpeg', blob: f });
+  e.target.value = '';
+  dessinerMedias();
+}
+
+// ---------- Enregistrement ----------
+async function enregistrer() {
+  CHAMPS.forEach(c => courante[c] = $(c).value);
+  courante.travaux = courante.travaux.filter(t => t.niveau !== 'aucun' || t.cout !== '');
+  await sauver(courante);
+  await afficherListe();
+  montrer('vueListe');
+}
+
+// ---------- Export / Import ----------
+const blobVersB64 = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+const b64VersBlob = async s => (await fetch(s)).blob();
+
+async function exporter() {
+  const maisons = await toutes();
+  for (const m of maisons) {
+    m.medias = await Promise.all((m.medias || []).map(async mm => ({ type: mm.type, data: await blobVersB64(mm.blob) })));
+  }
+  const blob = new Blob([JSON.stringify(maisons)], { type: 'application/json' });
+  const fichier = new File([blob], 'fiches-visite-' + aujourdhui() + '.json', { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = fichier.name; a.click();
+}
+async function importer(e) {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const maisons = JSON.parse(await f.text());
+    for (const m of maisons) {
+      m.medias = await Promise.all((m.medias || []).map(async mm => ({ type: mm.type, blob: await b64VersBlob(mm.data) })));
+      await sauver(m);
+    }
+    alert(maisons.length + ' fiche(s) importée(s).');
+    await afficherListe(); montrer('vueListe');
+  } catch (err) { alert('Fichier invalide.'); }
+  e.target.value = '';
+}
+
+// ---------- Branchements ----------
+$('btnNouveau').onclick = () => ouvrirFiche(nouvelleFiche(), false);
+$('btnAnnuler').onclick = () => montrer('vueListe');
+$('btnSave').onclick = enregistrer;
+$('btnSuppr').onclick = async () => {
+  if (confirm('Supprimer définitivement cette fiche ?')) { await effacer(courante.id); await afficherListe(); montrer('vueListe'); }
+};
+$('addPrix').onclick = () => { courante.prix.push({ date: aujourdhui(), montant: '' }); dessinerPrix(); };
+$('btnPhoto').onclick = () => $('inPhoto').click();
+$('btnVideo').onclick = () => $('inVideo').click();
+$('btnGalerie').onclick = () => $('inGalerie').click();
+['inPhoto', 'inVideo', 'inGalerie'].forEach(id => $(id).onchange = ajouterFichiers);
+$('btnMenu').onclick = () => montrer('vueSauv');
+$('btnRetourSauv').onclick = () => montrer('vueListe');
+$('btnExport').onclick = exporter;
+$('inImport').onchange = importer;
+
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+ouvrirDB().then(afficherListe);
+</script>
+</body>
+</html>

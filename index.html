@@ -54,6 +54,11 @@
   .pdfItem span { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pdfItem button { padding: 6px 10px; font-size: 14px; }
   #zoneColle { min-height: 160px; }
+  .lienRow { display: flex; gap: 8px; align-items: center; }
+  .lienRow input { flex: 1; min-width: 0; }
+  .lienRow a { flex: 0 0 auto; background: #0a84ff; color: #fff; text-decoration: none; border-radius: 10px; padding: 10px 14px; font-size: 16px; }
+  .lienRow a.off { background: #c7c7cc; pointer-events: none; }
+  .lienRow a.tel { background: #34c759; }
 </style>
 </head>
 <body>
@@ -96,10 +101,26 @@
       <div><label id="labelDate">Date de visite</label><input type="date" id="dateVisite"></div>
       <div><label>Note (/10)</label><input type="number" id="note" min="0" max="10" step="0.5" inputmode="decimal"></div>
     </div>
-    <label>Contact agence / vendeur</label>
-    <input id="contact" placeholder="Nom, téléphone">
+
+    <h2>Contact</h2>
+    <label>Agence</label>
+    <input id="agenceNom" placeholder="Nom de l'agence">
+    <label>Agent</label>
+    <input id="agent" placeholder="Nom de l'agent">
+    <label>Téléphone</label>
+    <div class="lienRow">
+      <input id="tel" type="tel" inputmode="tel" placeholder="06 12 34 56 78">
+      <a id="lienTel" class="off" href="#">📞 Appeler</a>
+    </div>
+    <label>Autre contact / remarque</label>
+    <input id="contact" placeholder="Autre contact, vendeur…">
+
+    <h2>Annonce en ligne</h2>
     <label>Lien de l'annonce</label>
-    <input id="lien" type="url" placeholder="https://...">
+    <div class="lienRow">
+      <input id="lien" type="url" placeholder="https://...">
+      <a id="lienOuvrir" class="off" href="#" target="_blank" rel="noopener">🔗 Ouvrir</a>
+    </div>
 
     <h2>Prix</h2>
     <div id="prixListe"></div>
@@ -220,7 +241,7 @@ const effacer = id => new Promise(res => { const r = tx('readwrite').delete(id);
 const TRAVAUX = ['Sols', 'Peinture', 'Électricité', 'Chauffage', 'Plomberie', 'Isolation', 'Fenêtres / menuiseries',
   'Toiture', 'Façade', 'Cuisine', 'Salle de bain / WC', 'Piscine', 'Humidité / assainissement', 'Clôture / extérieur'];
 const NIVEAUX = ['aucun', 'léger', 'moyen', 'lourd'];
-const CHAMPS = ['nom','adresse','statut','dateVisite','note','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
+const CHAMPS = ['nom','adresse','statut','dateVisite','note','agenceNom','agent','tel','contact','lien','agence','taxe','sHab','sSol','sTer','pieces','chambres',
   'annee','chauffage','dpe','assain','etat','environnement','risques','plus','moins','remarques','annonce'];
 
 let courante = null, existe = false;
@@ -242,6 +263,21 @@ const dateFr = s => s ? s.split('-').reverse().join('/') : '';
 function majLabelDate() {
   const s = $('statut').value;
   $('labelDate').textContent = s === 'planifiee' ? 'Date de visite prévue' : s === 'visitee' ? 'Date de visite' : 'Date de visite (si connue)';
+}
+
+// ---------- Liens cliquables ----------
+function majLiens() {
+  let l = $('lien').value.trim();
+  const a = $('lienOuvrir');
+  if (l && !/^https?:\/\//i.test(l)) l = 'https://' + l;
+  a.href = l || '#';
+  a.classList.toggle('off', !l);
+
+  const t = $('tel').value.replace(/[^\d+]/g, '');
+  const b = $('lienTel');
+  b.href = t ? 'tel:' + t : '#';
+  b.classList.toggle('off', !t);
+  b.classList.toggle('tel', !!t);
 }
 
 // ---------- Navigation ----------
@@ -281,6 +317,7 @@ async function afficherListe() {
     d.innerHTML = (imgVignette ? '<img class="vignette">' : '') + `<div class="contenu"><span class="badge ${st.couleur}">${st.texte}${m.dateVisite ? ' · ' + dateFr(m.dateVisite) : ''}</span>
       <h3>${esc(m.nom || m.adresse || 'Sans nom')}</h3>
       <div class="muted">${esc(m.adresse || '')}</div>
+      ${(m.agenceNom || m.agent) ? '<div class="muted">🏢 ' + esc([m.agenceNom, m.agent].filter(Boolean).join(' · ')) + '</div>' : ''}
       <div>${dernier ? '<b>' + fmt(dernier) + ' €</b>' : ''}${m.sHab ? ' · ' + fmt(m.sHab) + ' m²' : ''}${m.sTer ? ' · terrain ' + fmt(m.sTer) + ' m²' : ''}</div>
       <div>${m.etat ? '<span class="tag">' + esc(m.etat) + '</span>' : ''}${m.dpe ? '<span class="tag">DPE ' + esc(m.dpe) + '</span>' : ''}${total ? '<span class="tag">Travaux ≈ ' + fmt(total) + ' €</span>' : ''}${m.note ? '<span class="tag">★ ' + esc(m.note) + '/10</span>' : ''}${(m.pdfs || []).length ? '<span class="tag">📄 PDF</span>' : ''}</div></div>`;
     if (imgVignette) {
@@ -304,7 +341,7 @@ function ouvrirFiche(m, deja) {
   existe = deja;
   CHAMPS.forEach(c => $(c).value = m[c] ?? '');
   $('statut').value = statutDe(m);
-  majLabelDate();
+  majLabelDate(); majLiens();
   dessinerPrix(); dessinerTravaux(); dessinerMedias(); dessinerPdfs(); majTotal();
   $('btnSuppr').classList.toggle('hidden', !existe);
   montrer('vueForm');
@@ -422,6 +459,7 @@ async function ajouterPdf(e) {
       const r = analyserAnnonce(texte);
       appliquer(r, false);
       $('annonce').value = $('annonce').value || r.texte;
+      majLiens();
       alert('Fiche complétée. Vérifiez les valeurs.');
     }
   } catch (err) { alert('PDF joint. Lecture du texte impossible (connexion ou PDF en image).'); }
@@ -478,6 +516,9 @@ function analyserAnnonce(brut) {
   if (ville) c.adresse = ville[1].trim() + ' ' + ville[2];
   else { const cp = t.match(/\b(\d{5})\b/); if (cp) c.adresse = cp[1]; }
 
+  const tel = t.match(/(?:\+33|0033|\b0)\s*[1-9](?:[\s.\-]?\d{2}){4}\b/);
+  if (tel) c.tel = tel[0].trim();
+
   if (c.adresse) c.nom = 'Maison ' + c.adresse.replace(/\s*\d{5}$/, '');
   return r;
 }
@@ -491,6 +532,7 @@ function appliquer(r, remplace) {
     const vide = courante.prix.every(p => p.montant === '' || p.montant == null);
     if (vide) { courante.prix = [{ date: aujourdhui(), montant: r.prix[0] }]; dessinerPrix(); }
   }
+  majLiens();
 }
 async function creerDepuisTexte(texte) {
   if (!texte || !texte.trim()) { alert('Rien à importer.'); return; }
@@ -563,6 +605,8 @@ async function importer(e) {
 
 // ---------- Branchements ----------
 $('statut').onchange = majLabelDate;
+$('lien').oninput = majLiens;
+$('tel').oninput = majLiens;
 $('btnNouveau').onclick = () => ouvrirFiche(nouvelleFiche(), false);
 $('btnAnnuler').onclick = () => montrer('vueListe');
 $('btnSave').onclick = enregistrer;

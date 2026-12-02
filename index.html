@@ -394,37 +394,27 @@ function dessinerPrix() {
   });
 }
 function dessinerTravaux() {
-  const conteneur = $('listeTravaux');
-  conteneur.innerHTML = '';
-  POSTES_TRAVAUX.forEach(poste => {
-    const t = courante.travaux[poste.id] || { niveau: 'aucun' };
-    const div = document.createElement('div');
-    div.className = 'travaux';
-
-    const nom = document.createElement('span');
-    nom.textContent = poste.nom;
-
-    const sel = document.createElement('select');
-    NIVEAUX.forEach(n => {
-      const o = document.createElement('option');
-      o.value = n.id;
-      o.textContent = n.label;
-      if (t.niveau === n.id) o.selected = true;
-      sel.appendChild(o);
-    });
-    sel.onchange = () => {
-      courante.travaux[poste.id] = { ...t, niveau: sel.value };
-      majCoutTravaux();
+   $ ('travauxListe').innerHTML = '';
+  TRAVAUX.forEach(nom => {
+    let t = courante.travaux.find(x => x.nom === nom);
+    if (!t) { t = { nom, niveau: 'aucun', cout: '' }; courante.travaux.push(t); }
+    const d = document.createElement('div'); d.className = 'travaux';
+    d.innerHTML = `<span> $ {nom}</span>
+      <select>${NIVEAUX.map(n => `<option ${n === t.niveau ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <input type="number" inputmode="decimal" placeholder="€" value="${t.cout ?? ''}">`;
+    const sel = d.children[1], inp = d.children[2];
+    if (t.auto) inp.classList.add('auto');
+    sel.onchange = e => {
+      t.niveau = e.target.value;
+      t.cout = estimerCout(nom, t.niveau, $('sHab').value);
+      t.auto = t.cout !== '';
+      inp.value = t.cout;
+      inp.classList.toggle('auto', t.auto);
+      majTotal();
     };
-
-    const cout = document.createElement('span');
-    cout.className = 'muted';
-    cout.id = 'cout_' + poste.id;
-
-    div.append(nom, sel, cout);
-    conteneur.appendChild(div);
+    inp.oninput = e => { t.cout = e.target.value; t.auto = false; inp.classList.remove('auto'); majTotal(); };
+     $ ('travauxListe').appendChild(d);
   });
-  majCoutTravaux();
 }
 // Recalcule tous les coûts selon les niveaux choisis (écrase les montants)
 function recalculerTravaux() {

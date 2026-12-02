@@ -224,7 +224,8 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>
+
+ <script>
 // ---------- Base de données (IndexedDB) ----------
 const DB_NAME = 'fichesVisite', STORE = 'maisons';
 let db;
@@ -380,10 +381,10 @@ function ouvrirFiche(m, deja) {
   montrer('vueForm');
 }
 function dessinerPrix() {
-   $ ('prixListe').innerHTML = '';
+  $('prixListe').innerHTML = '';
   courante.prix.forEach((p, i) => {
     const d = document.createElement('div'); d.className = 'prix';
-    d.innerHTML = `<input type="date" value=" $ {p.date || ''}" style="flex:1.2">
+    d.innerHTML = `<input type="date" value="${p.date || ''}" style="flex:1.2">
                    <input type="number" inputmode="decimal" placeholder="Prix €" value="${p.montant ?? ''}" style="flex:1.5">
                    <button class="sec" type="button" style="flex:0 0 44px;padding:0">✕</button>`;
     const [dt, mt, bt] = d.children;
@@ -394,12 +395,12 @@ function dessinerPrix() {
   });
 }
 function dessinerTravaux() {
-   $ ('travauxListe').innerHTML = '';
+  $('travauxListe').innerHTML = '';
   TRAVAUX.forEach(nom => {
     let t = courante.travaux.find(x => x.nom === nom);
     if (!t) { t = { nom, niveau: 'aucun', cout: '' }; courante.travaux.push(t); }
     const d = document.createElement('div'); d.className = 'travaux';
-    d.innerHTML = `<span> $ {nom}</span>
+    d.innerHTML = `<span>${nom}</span>
       <select>${NIVEAUX.map(n => `<option ${n === t.niveau ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <input type="number" inputmode="decimal" placeholder="€" value="${t.cout ?? ''}">`;
     const sel = d.children[1], inp = d.children[2];
@@ -413,12 +414,12 @@ function dessinerTravaux() {
       majTotal();
     };
     inp.oninput = e => { t.cout = e.target.value; t.auto = false; inp.classList.remove('auto'); majTotal(); };
-     $ ('travauxListe').appendChild(d);
+    $('travauxListe').appendChild(d);
   });
 }
 // Recalcule tous les coûts selon les niveaux choisis (écrase les montants)
 function recalculerTravaux() {
-  if (! $ ('sHab').value) { alert("Renseignez d'abord la surface habitable pour estimer les postes au m²."); }
+  if (!$('sHab').value) { alert("Renseignez d'abord la surface habitable pour estimer les postes au m²."); }
   if (!confirm('Recalculer tous les coûts à partir des niveaux ? Les montants saisis à la main seront remplacés.')) return;
   courante.travaux.forEach(t => {
     t.cout = estimerCout(t.nom, t.niveau, $('sHab').value);
@@ -430,7 +431,9 @@ function majTotal() {
   const t = totalTravaux(courante);
   $('total').textContent = t ? 'Total travaux estimé : ' + fmt(t) + ' €' : '';
 }
+</script>
 
+ <script>
 // ---------- Médias ----------
 function dessinerMedias() {
    $ ('media').innerHTML = '';
@@ -564,7 +567,7 @@ function analyserAnnonce(brut) {
   const ag = t.match(/(\d+(?:[.,]\d+)?)\s*%[^.\n]{0,30}(?:honoraires|agence)/i) || t.match(/honoraires[^.\n]{0,40}?(\d+(?:[.,]\d+)?)\s*%/i);
   if (ag) c.agence = num(ag[1]);
 
-  const ville = t.match(/\b(?:à|a)\s+([A-ZÉÈ][\p{L}'’ -]{2,40})\s* $ ?(\d{5}) $ ?/u) || t.match(/([A-ZÉÈ][\p{L}'’ -]{2,40})\s* $ (\d{5}) $ /u);
+  const ville = t.match(/\b(?:à|a)\s+([A-ZÉÈ][\p{L}'’ -]{2,40})\s*(\d{5})\b/u) || t.match(/([A-ZÉÈ][\p{L}'’ -]{2,40})\s*(\d{5})\b/u);
   if (ville) c.adresse = ville[1].trim() + ' ' + ville[2];
   else { const cp = t.match(/\b(\d{5})\b/); if (cp) c.adresse = cp[1]; }
 
@@ -674,7 +677,7 @@ $('btnGalerie').onclick = () => $('inGalerie').click();
 $('btnPdf').onclick = () => $('inPdf').click();
 $('inPdf').onchange = ajouterPdf;
 $('btnImportAnnonce').onclick = importerPressePapiers;
- $ ('btnAnalyser').onclick = () => creerDepuisTexte( $ ('zoneColle').value);
+$('btnAnalyser').onclick = () => creerDepuisTexte($('zoneColle').value);
 $('btnRetourColle').onclick = () => montrer('vueListe');
 $('btnMenu').onclick = () => montrer('vueSauv');
 $('btnRetourSauv').onclick = () => montrer('vueListe');
@@ -686,10 +689,8 @@ ouvrirDB().then(async () => {
   await afficherListe();
   depuisAdresse();
 }).catch(err => alert('Erreur de base de données : ' + err));
-
-if ('serviceWorker' in navigator) {
-  // pas de service worker : évite de servir une ancienne version en cache
-}
 </script>
 </body>
 </html>
+  
+ 
